@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Emotion Detection · SentimentAI</title>
+
+  <!-- Google Fonts: Playfair Display + DM Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+
+  <style>
+    /* ─── Design tokens ───────────────────────────────────────────────── */
+    :root {
+      --bg:        #0b0c10;
+      --surface:   #13151c;
+      --border:    #232735;
+      --muted:     #3a3f55;
+      --text:      #e8eaf0;
+      --subtext:   #7b82a0;
+
+      --anger:     #ff4d6d;
+      --disgust:   #a8ff78;
+      --fear:      #b388ff;
+      --joy:       #ffe066;
+      --sadness:   #64b5f6;
+
+      --radius:    14px;
+      --mono:      'DM Mono', monospace;
+      --serif:     'Playfair Display', Georgia, serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 48px 20px 80px;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Radial glow background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 10%, rgba(100,181,246,.07) 0%, transparent 70%),
+        radial-gradient(ellipse 50% 35% at 80% 85%, rgba(255,224,102,.06) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* ─── Header ─────────────────────────────────────────────────────── */
+    header {
+      text-align: center;
+      margin-bottom: 52px;
+    }
+    .logo-tag {
+      display: inline-block;
+      font-size: 10px;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      border: 1px solid var(--border);
+      padding: 5px 14px;
+      border-radius: 20px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-family: var(--serif);
+      font-size: clamp(2rem, 5vw, 3.4rem);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -.02em;
+    }
+    h1 em {
+      font-style: italic;
+      font-weight: 400;
+      color: var(--sadness);
+    }
+    .subtitle {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--subtext);
+      letter-spacing: .04em;
+    }
+
+    /* ─── Card ───────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 680px;
+      padding: 36px 40px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      margin-bottom: 10px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 14px;
+      line-height: 1.7;
+      padding: 16px 18px;
+      resize: vertical;
+      transition: border-color .2s;
+      outline: none;
+    }
+    textarea:focus { border-color: var(--sadness); }
+    textarea::placeholder { color: var(--muted); }
+
+    .btn-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    button {
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: .06em;
+      cursor: pointer;
+      border-radius: 8px;
+      padding: 12px 26px;
+      transition: opacity .15s, transform .1s;
+      border: none;
+    }
+    button:active { transform: scale(.97); }
+
+    #analyseBtn {
+      background: var(--sadness);
+      color: #09141f;
+      font-weight: 500;
+      flex: 1;
+    }
+    #analyseBtn:disabled { opacity: .4; cursor: not-allowed; }
+
+    #clearBtn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--subtext);
+    }
+    #clearBtn:hover { border-color: var(--muted); color: var(--text); }
+
+    /* ─── Results ────────────────────────────────────────────────────── */
+    #results {
+      margin-top: 32px;
+      display: none;
+      animation: fadeUp .35s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform: translateY(10px); }
+      to   { opacity:1; transform: translateY(0); }
+    }
+
+    .section-label {
+      font-size: 10px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      color: var(--subtext);
+      margin-bottom: 14px;
+    }
+
+    /* Bar chart */
+    .bars { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 72px 1fr 46px;
+      align-items: center;
+      gap: 12px;
+    }
+    .bar-name {
+      font-size: 12px;
+      color: var(--subtext);
+      text-align: right;
+      letter-spacing: .05em;
+    }
+    .bar-track {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      height: 10px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      width: 0%;
+      transition: width .6s cubic-bezier(.4,0,.2,1);
+    }
+    .bar-val {
+      font-size: 11px;
+      color: var(--subtext);
+      text-align: right;
+    }
+
+    /* Dominant pill */
+    .dominant-block {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 20px;
+    }
+    .dom-icon {
+      font-size: 28px;
+      line-height: 1;
+    }
+    .dom-label {
+      font-size: 11px;
+      color: var(--subtext);
+      text-transform: uppercase;
+      letter-spacing: .1em;
+    }
+    .dom-value {
+      font-family: var(--serif);
+      font-size: 1.5rem;
+      font-style: italic;
+      margin-top: 2px;
+    }
+
+    /* Formatted text */
+    .formatted-output {
+      margin-top: 24px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      font-size: 12.5px;
+      color: var(--subtext);
+      line-height: 1.75;
+    }
+    .formatted-output strong { color: var(--text); }
+
+    /* Error state */
+    #errorBox {
+      display: none;
+      margin-top: 18px;
+      background: rgba(255,77,109,.08);
+      border: 1px solid rgba(255,77,109,.25);
+      border-radius: 10px;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: var(--anger);
+    }
+
+    /* Loading spinner */
+    #spinner {
+      display: none;
+      margin-top: 24px;
+      text-align: center;
+      color: var(--subtext);
+      font-size: 13px;
+    }
+    .dot-bounce { display: inline-flex; gap: 5px; margin-right: 8px; }
+    .dot-bounce span {
+      width: 6px; height: 6px;
+      background: var(--sadness);
+      border-radius: 50%;
+      display: inline-block;
+      animation: bounce 1.2s infinite ease-in-out;
+    }
+    .dot-bounce span:nth-child(2) { animation-delay: .2s; }
+    .dot-bounce span:nth-child(3) { animation-delay: .4s; }
+    @keyframes bounce {
+      0%,80%,100% { transform: scale(0.6); opacity:.4; }
+      40%          { transform: scale(1);   opacity:1;  }
+    }
+
+    /* ─── Footer ─────────────────────────────────────────────────────── */
+    footer {
+      margin-top: 52px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+      letter-spacing: .05em;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo-tag">Watson NLP · Emotion AI</div>
+  <h1>Customer Feedback<br><em>Emotion Detection</em></h1>
+  <p class="subtitle">Powered by IBM Watson · Flask · Python</p>
+</header>
+
+<div class="card">
+  <label for="textInput">Customer feedback text</label>
+  <textarea id="textInput"
+    placeholder="e.g. I am so disappointed with this product — it broke after one day..."></textarea>
+
+  <div id="errorBox"></div>
+
+  <div class="btn-row">
+    <button id="analyseBtn">Analyse Emotion →</button>
+    <button id="clearBtn">Clear</button>
+  </div>
+
+  <div id="spinner">
+    <span class="dot-bounce"><span></span><span></span><span></span></span>
+    Calling Watson NLP…
+  </div>
+
+  <!-- Results panel -->
+  <div id="results">
+    <p class="section-label">Emotion Scores</p>
+
+    <div class="bars">
+      <div class="bar-row">
+        <span class="bar-name">Anger</span>
+        <div class="bar-track"><div class="bar-fill" id="bar-anger" style="background:var(--anger)"></div></div>
+        <span class="bar-val" id="val-anger">–</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Disgust</span>
+        <div class="bar-track"><div class="bar-fill" id="bar-disgust" style="background:var(--disgust)"></div></div>
+        <span class="bar-val" id="val-disgust">–</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Fear</span>
+        <div class="bar-track"><div class="bar-fill" id="bar-fear" style="background:var(--fear)"></div></div>
+        <span class="bar-val" id="val-fear">–</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Joy</span>
+        <div class="bar-track"><div class="bar-fill" id="bar-joy" style="background:var(--joy)"></div></div>
+        <span class="bar-val" id="val-joy">–</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-name">Sadness</span>
+        <div class="bar-track"><div class="bar-fill" id="bar-sadness" style="background:var(--sadness)"></div></div>
+        <span class="bar-val" id="val-sadness">–</span>
+      </div>
+    </div>
+
+    <p class="section-label">Dominant Emotion</p>
+    <div class="dominant-block">
+      <span class="dom-icon" id="dom-icon">—</span>
+      <div>
+        <div class="dom-label">Detected as</div>
+        <div class="dom-value" id="dom-value">—</div>
+      </div>
+    </div>
+
+    <div class="formatted-output" id="formatted-output"></div>
+  </div>
+</div>
+
+<footer>EmotionDetection App · IBM Skills Network &nbsp;·&nbsp; Flask + Watson NLP</footer>
+
+<script>
+  const EMOTION_META = {
+    anger:   { icon: "😠", color: "var(--anger)"   },
+    disgust: { icon: "🤢", color: "var(--disgust)"  },
+    fear:    { icon: "😨", color: "var(--fear)"     },
+    joy:     { icon: "😊", color: "var(--joy)"      },
+    sadness: { icon: "😢", color: "var(--sadness)"  },
+  };
+
+  const textInput   = document.getElementById("textInput");
+  const analyseBtn  = document.getElementById("analyseBtn");
+  const clearBtn    = document.getElementById("clearBtn");
+  const spinner     = document.getElementById("spinner");
+  const results     = document.getElementById("results");
+  const errorBox    = document.getElementById("errorBox");
+
+  analyseBtn.addEventListener("click", async () => {
+    const text = textInput.value.trim();
+
+    // Reset UI
+    errorBox.style.display = "none";
+    results.style.display  = "none";
+    spinner.style.display  = "block";
+    analyseBtn.disabled    = true;
+
+    try {
+      const res  = await fetch(`/emotionDetector?textToAnalyse=${encodeURIComponent(text)}`);
+      const data = await res.json();
+
+      spinner.style.display = "none";
+
+      if (!res.ok || data.error) {
+        errorBox.textContent   = data.error || "An unexpected error occurred.";
+        errorBox.style.display = "block";
+        analyseBtn.disabled    = false;
+        return;
+      }
+
+      // Update bars
+      ["anger","disgust","fear","joy","sadness"].forEach(e => {
+        const score = data[e] ?? 0;
+        document.getElementById(`bar-${e}`).style.width = `${(score * 100).toFixed(1)}%`;
+        document.getElementById(`val-${e}`).textContent  = score.toFixed(3);
+      });
+
+      // Dominant emotion
+      const dom = data.dominant_emotion;
+      const meta = EMOTION_META[dom] || { icon: "❓", color: "var(--text)" };
+      document.getElementById("dom-icon").textContent         = meta.icon;
+      document.getElementById("dom-value").textContent        = dom.charAt(0).toUpperCase() + dom.slice(1);
+      document.getElementById("dom-value").style.color        = meta.color;
+
+      // Formatted output
+      const fo = document.getElementById("formatted-output");
+      fo.innerHTML = data.formatted.replace(
+        /dominant emotion is (\w+)/,
+        `dominant emotion is <strong>$1</strong>`
+      );
+
+      results.style.display = "block";
+
+    } catch (err) {
+      spinner.style.display  = "none";
+      errorBox.textContent   = "Network error – could not reach the server.";
+      errorBox.style.display = "block";
+    }
+
+    analyseBtn.disabled = false;
+  });
+
+  clearBtn.addEventListener("click", () => {
+    textInput.value        = "";
+    results.style.display  = "none";
+    errorBox.style.display = "none";
+  });
+</script>
+</body>
+</html>
